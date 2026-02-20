@@ -1,0 +1,29 @@
+version: "3.9"
+
+services:
+  api:
+    build: ./services/api
+    container_name: xttsv2_api
+    ports:
+      - "8000:8000"
+    environment:
+      - TTS_SERVICE_URL=http://tts:9000
+      - UVICORN_HOST=0.0.0.0
+      - UVICORN_PORT=8000
+    depends_on:
+      - tts
+
+  tts:
+    build: ./services/tts
+    container_name: xttsv2_tts
+    environment:
+      - XTTS_MODEL_NAME=tts_models/multilingual/multi-dataset/xtts_v2
+      - XTTS_USE_GPU=false
+      - COQUI_TOS_AGREED=1
+      - MOCK_TTS=false
+    volumes:
+      - tts_cache:/root/.local/share/tts
+
+volumes:
+  tts_cache:
+

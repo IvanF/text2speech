@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>XTTSv2 Voice Cloning</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 0;
+      background: #0f172a;
+      color: #e5e7eb;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .container {
+      width: 100%;
+      max-width: 960px;
+      background: #020617;
+      border-radius: 16px;
+      padding: 24px 24px 32px;
+      box-shadow: 0 24px 60px rgba(15,23,42,0.8);
+      border: 1px solid rgba(148,163,184,0.25);
+    }
+    h1 {
+      margin-top: 0;
+      margin-bottom: 8px;
+      font-size: 28px;
+      letter-spacing: 0.03em;
+    }
+    .subtitle {
+      margin-bottom: 24px;
+      color: #9ca3af;
+      font-size: 14px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 4px;
+      color: #9ca3af;
+    }
+    input[type="file"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #1f2937;
+      background: #020617;
+      color: #e5e7eb;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+    }
+    input[type="file"] {
+      padding: 8px;
+    }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 10px 20px;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #4f46e5, #06b6d4);
+      color: white;
+      font-weight: 600;
+      box-shadow: 0 16px 40px rgba(59,130,246,0.35);
+      transition: transform 0.08s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+    }
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 18px 45px rgba(59,130,246,0.45);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+      box-shadow: none;
+      transform: none;
+    }
+    .section {
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(31,41,55,0.7);
+    }
+    .section:last-of-type {
+      border-bottom: none;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 24px;
+    }
+    @media (max-width: 768px) {
+      .row {
+        grid-template-columns: 1fr;
+      }
+    }
+    .status {
+      font-size: 13px;
+      color: #9ca3af;
+      min-height: 18px;
+    }
+    .status.error {
+      color: #fca5a5;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(15,23,42,0.8);
+      border: 1px solid rgba(148,163,184,0.45);
+      font-size: 11px;
+      color: #e5e7eb;
+      margin-left: 8px;
+    }
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34,197,94,0.35);
+    }
+    audio {
+      width: 100%;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+      <div>
+        <h1>XTTSv2 Voice Cloning</h1>
+        <div class="subtitle">Загрузите образец голоса, выберите язык и сгенерируйте речь своим голосом.</div>
+      </div>
+      <div class="badge">
+        <span class="badge-dot"></span>
+        XTTS-v2
+      </div>
+    </div>
+
+    <div class="section">
+      <label for="voiceFile">1. Образец вашего голоса (минимум ~6 секунд)</label>
+      <input type="file" id="voiceFile" accept="audio/*" />
+      <div style="margin-top:8px;">
+        <button id="uploadBtn">Загрузить и сохранить голос</button>
+      </div>
+      <div id="uploadStatus" class="status"></div>
+    </div>
+
+    <div class="section row">
+      <div>
+        <label for="text">2. Текст для озвучки</label>
+        <textarea id="text" placeholder="Введите текст, который нужно озвучить..."></textarea>
+      </div>
+      <div>
+        <label for="language">3. Язык генерации</label>
+        <select id="language"></select>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="useCustom" />
+          <label for="useCustom" style="margin:0;">Использовать мой загруженный голос</label>
+        </div>
+        <div style="margin-top:16px;">
+          <button id="synthesizeBtn">Сгенерировать аудио</button>
+        </div>
+        <div id="synthStatus" class="status" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <label>Результат</label>
+      <audio id="player" controls></audio>
+    </div>
+  </div>
+
+  <script>
+    const languageSelect = document.getElementById('language');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const synthBtn = document.getElementById('synthesizeBtn');
+    const uploadStatus = document.getElementById('uploadStatus');
+    const synthStatus = document.getElementById('synthStatus');
+    const player = document.getElementById('player');
+    const useCustom = document.getElementById('useCustom');
+
+    async function fetchLanguages() {
+      try {
+        const resp = await fetch('/api/languages');
+        if (!resp.ok) throw new Error(await resp.text());
+        const data = await resp.json();
+        languageSelect.innerHTML = '';
+        data.languages.forEach(lang => {
+          const opt = document.createElement('option');
+          opt.value = lang.code;
+          opt.textContent = lang.name;
+          languageSelect.appendChild(opt);
+        });
+      } catch (e) {
+        console.error(e);
+        synthStatus.textContent = 'Не удалось загрузить список языков.';
+        synthStatus.classList.add('error');
+      }
+    }
+
+    uploadBtn.addEventListener('click', async () => {
+      const fileInput = document.getElementById('voiceFile');
+      const file = fileInput.files[0];
+      if (!file) {
+        uploadStatus.textContent = 'Пожалуйста, выберите аудиофайл.';
+        uploadStatus.classList.add('error');
+        return;
+      }
+      uploadStatus.textContent = 'Загрузка и сохранение голоса...';
+      uploadStatus.classList.remove('error');
+      uploadBtn.disabled = true;
+      try {
+        const form = new FormData();
+        form.append('file', file);
+        const resp = await fetch('/api/upload-voice', {
+          method: 'POST',
+          body: form
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        uploadStatus.textContent = 'Голос успешно сохранён. Теперь можно генерировать речь.';
+        await fetchLanguages();
+      } catch (e) {
+        console.error(e);
+        uploadStatus.textContent = 'Ошибка при загрузке голоса.';
+        uploadStatus.classList.add('error');
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+
+    synthBtn.addEventListener('click', async () => {
+      const text = document.getElementById('text').value.trim();
+      const language = languageSelect.value;
+      if (!text) {
+        synthStatus.textContent = 'Введите текст для озвучки.';
+        synthStatus.classList.add('error');
+        return;
+      }
+      synthStatus.textContent = 'Генерация аудио... это может занять время при первом запуске модели.';
+      synthStatus.classList.remove('error');
+      synthBtn.disabled = true;
+      try {
+        const resp = await fetch('/api/synthesize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            language,
+            use_custom_speaker: useCustom.checked || language === 'custom'
+          })
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        player.src = url;
+        player.play();
+        synthStatus.textContent = 'Аудио успешно сгенерировано.';
+      } catch (e) {
+        console.error(e);
+        synthStatus.textContent = 'Ошибка при генерации аудио.';
+        synthStatus.classList.add('error');
+      } finally {
+        synthBtn.disabled = false;
+      }
+    });
+
+    fetchLanguages();
+  </script>
+</body>
+</html>
+
