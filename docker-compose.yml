@@ -13,17 +13,40 @@ services:
     depends_on:
       - tts
 
+  # TTS: по умолчанию cu128 для RTX 5060 Ti (Blackwell). Для других GPU: build.args TORCH_CUDA=cu121 или cu124
   tts:
-    build: ./services/tts
+    build:
+      context: ./services/tts
+      args:
+        TORCH_CUDA: cu128
     container_name: xttsv2_tts
     environment:
       - XTTS_MODEL_NAME=tts_models/multilingual/multi-dataset/xtts_v2
-      - XTTS_USE_GPU=false
+      - XTTS_USE_GPU=true
       - COQUI_TOS_AGREED=1
       - MOCK_TTS=false
+      - NVIDIA_VISIBLE_DEVICES=all
+      # Параметры качества синтеза (для натуральности и выразительности)
+      # XTTS — авторегрессионная модель, генерирует последовательно; GPU загружен ~20-30% — это нормально
+      - XTTS_TEMPERATURE=0.75        # 0.65-0.85: ниже = стабильнее, выше = выразительнее
+      - XTTS_REPETITION_PENALTY=5.0  # 2.0-10.0: выше = меньше повторов (слишком высокое → монотонность)
+      - XTTS_SPEED=1.2               # 0.5-2.0: скорость речи (1.0 = нормальная, >1.1 может давать артефакты)
+      # Параллельная обработка: количество воркеров uvicorn (по умолчанию 2)
+      # Каждый воркер загружает модель в память (~2GB VRAM). RTX 5060 Ti 16GB → можно 4-6 воркеров.
+      # Больше воркеров = больше одновременных запросов, но не ускоряет один запрос.
+      - UVICORN_WORKERS=4
     volumes:
       - tts_cache:/root/.local/share/tts
+      - tts_data:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
 volumes:
   tts_cache:
+  tts_data:
 

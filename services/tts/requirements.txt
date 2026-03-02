@@ -1,6 +1,7 @@
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
 python-multipart==0.0.9
+huggingface_hub>=0.20.0
 TTS==0.22.0
 torch==2.4.0
 torchaudio==2.4.0

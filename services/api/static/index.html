@@ -155,6 +155,7 @@
       <input type="file" id="voiceFile" accept="audio/*" />
       <div style="margin-top:8px;">
         <button id="uploadBtn">Загрузить и сохранить голос</button>
+        <span id="speakerStatus" class="status" style="margin-left:12px;"></span>
       </div>
       <div id="uploadStatus" class="status"></div>
     </div>
@@ -171,9 +172,17 @@
           <input type="checkbox" id="useCustom" />
           <label for="useCustom" style="margin:0;">Использовать мой загруженный голос</label>
         </div>
+        <div style="margin-top:12px;">
+          <label for="speed">Скорость речи</label>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+            <input type="range" id="speed" min="0.5" max="2" step="0.1" value="1" style="flex:1;max-width:200px;" />
+            <span id="speedValue" style="min-width:36px;font-variant-numeric:tabular-nums;">1.0</span>
+          </div>
+        </div>
         <div style="margin-top:16px;">
           <button id="synthesizeBtn">Сгенерировать аудио</button>
         </div>
+        <p class="subtitle" style="margin:6px 0 0 0;font-size:12px;">Перед генерацией обязательно загрузите образец голоса (шаг 1).</p>
         <div id="synthStatus" class="status" style="margin-top:8px;"></div>
       </div>
     </div>
@@ -192,6 +201,30 @@
     const synthStatus = document.getElementById('synthStatus');
     const player = document.getElementById('player');
     const useCustom = document.getElementById('useCustom');
+    const speakerStatusEl = document.getElementById('speakerStatus');
+    const speedSlider = document.getElementById('speed');
+    const speedValueEl = document.getElementById('speedValue');
+    speedSlider.addEventListener('input', () => { speedValueEl.textContent = speedSlider.value; });
+
+    async function updateSpeakerStatus() {
+      try {
+        const resp = await fetch('/api/speaker-status');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data.tts_available === false) {
+          speakerStatusEl.textContent = 'Сервис синтеза недоступен (проверьте контейнер TTS)';
+          speakerStatusEl.classList.add('error');
+        } else if (data.uploaded) {
+          speakerStatusEl.textContent = '✓ Голос загружен';
+          speakerStatusEl.classList.remove('error');
+        } else {
+          speakerStatusEl.textContent = 'Голос не загружен';
+          speakerStatusEl.classList.add('error');
+        }
+      } catch (_) {
+        speakerStatusEl.textContent = '';
+      }
+    }
 
     async function fetchLanguages() {
       try {
@@ -232,7 +265,7 @@
         });
         if (!resp.ok) throw new Error(await resp.text());
         uploadStatus.textContent = 'Голос успешно сохранён. Теперь можно генерировать речь.';
-        await fetchLanguages();
+        await Promise.all([fetchLanguages(), updateSpeakerStatus()]);
       } catch (e) {
         console.error(e);
         uploadStatus.textContent = 'Ошибка при загрузке голоса.';
@@ -250,6 +283,20 @@
         synthStatus.classList.add('error');
         return;
       }
+      const statusResp = await fetch('/api/speaker-status').catch(() => null);
+      if (statusResp && statusResp.ok) {
+        const st = await statusResp.json();
+        if (st.tts_available === false) {
+          synthStatus.textContent = 'Сервис синтеза недоступен. Запустите контейнер TTS (docker-compose up -d) и подождите загрузки модели.';
+          synthStatus.classList.add('error');
+          return;
+        }
+        if (!st.uploaded) {
+          synthStatus.textContent = 'Сначала загрузите образец голоса (шаг 1) и дождитесь сообщения «Голос успешно сохранён».';
+          synthStatus.classList.add('error');
+          return;
+        }
+      }
       synthStatus.textContent = 'Генерация аудио... это может занять время при первом запуске модели.';
       synthStatus.classList.remove('error');
       synthBtn.disabled = true;
@@ -260,10 +307,19 @@
           body: JSON.stringify({
             text,
             language,
-            use_custom_speaker: useCustom.checked || language === 'custom'
+            use_custom_speaker: useCustom.checked || language === 'custom',
+            speed: parseFloat(speedSlider.value)
           })
         });
-        if (!resp.ok) throw new Error(await resp.text());
+        if (!resp.ok) {
+          const errText = await resp.text();
+          let detail = errText;
+          try {
+            const errJson = JSON.parse(errText);
+            if (errJson.detail) detail = typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
+          } catch (_) {}
+          throw new Error(detail);
+        }
         const blob = await resp.blob();
         const url = URL.createObjectURL(blob);
         player.src = url;
@@ -271,7 +327,13 @@
         synthStatus.textContent = 'Аудио успешно сгенерировано.';
       } catch (e) {
         console.error(e);
-        synthStatus.textContent = 'Ошибка при генерации аудио.';
+        let msg = e.message || 'Ошибка при генерации аудио.';
+        if (msg.includes('Custom speaker not uploaded')) {
+          msg = 'Сначала загрузите образец голоса (шаг 1).';
+        } else if (msg.includes('Text is empty')) {
+          msg = 'Введите текст для озвучки.';
+        }
+        synthStatus.textContent = msg;
         synthStatus.classList.add('error');
       } finally {
         synthBtn.disabled = false;
@@ -279,6 +341,7 @@
     });
 
     fetchLanguages();
+    updateSpeakerStatus();
   </script>
 </body>
 </html>
